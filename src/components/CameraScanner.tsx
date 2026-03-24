@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   Camera,
   Check,
+  ClipboardPaste,
   Copy,
   ImagePlus,
   Loader2,
@@ -24,9 +25,11 @@ let hasAutoStartedCamera = false;
 export function CameraScanner() {
   const [isCameraActive, setIsCameraActive] = useState(false);
   const [capturedImage, setCapturedImage] = useState<string | null>(null);
+  const [medicineLabel, setMedicineLabel] = useState('');
   const [extractedText, setExtractedText] = useState('');
   const [isExtracting, setIsExtracting] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [copiedLabel, setCopiedLabel] = useState(false);
   const [cameraError, setCameraError] = useState('');
 
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -34,6 +37,17 @@ export function CameraScanner() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const isStartingCameraRef = useRef(false);
+
+  function importImageFile(file: File) {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const result = reader.result as string;
+      setCapturedImage(result);
+      stopCamera();
+      void extractTextFromImage(result);
+    };
+    reader.readAsDataURL(file);
+  }
 
   const startCamera = async () => {
     if (isStartingCameraRef.current || streamRef.current) return;
@@ -96,19 +110,13 @@ export function CameraScanner() {
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      const result = reader.result as string;
-      setCapturedImage(result);
-      stopCamera();
-      extractTextFromImage(result);
-    };
-    reader.readAsDataURL(file);
+    importImageFile(file);
+    e.target.value = '';
   };
 
   const extractTextFromImage = async (dataUrl: string) => {
     setIsExtracting(true);
+    setMedicineLabel('');
     setExtractedText('');
     try {
       if (!GEMINI_API_KEY) {
@@ -128,14 +136,27 @@ export function CameraScanner() {
         contents: {
           parts: [
             { inlineData: { data: base64Data, mimeType } },
-            { text: "Extract all the text from this image. Return ONLY the extracted text. Preserve line breaks and formatting as much as possible. Do not include markdown formatting like ```." }
+            { text: 'This image may be a medicine box or medicine label. Read it and return strict JSON only with this shape: {"medicineLabel":"", "extractedText":""}. medicineLabel should be the main medicine name shown on the package, for example "Panadol Extra". extractedText should contain all visible text from the image, preserving line breaks as much as possible. Do not include markdown or extra commentary.' }
           ]
         }
       });
 
-      const text = response.text || '';
-      setExtractedText(text.trim());
-      if (text.trim()) {
+      const rawText = response.text || '';
+      let parsedLabel = '';
+      let parsedText = rawText.trim();
+
+      try {
+        const cleanedJson = rawText.trim().replace(/^```json\s*|\s*```$/g, '');
+        const parsed = JSON.parse(cleanedJson) as { medicineLabel?: string; extractedText?: string };
+        parsedLabel = parsed.medicineLabel?.trim() ?? '';
+        parsedText = parsed.extractedText?.trim() ?? '';
+      } catch {
+        parsedText = rawText.trim();
+      }
+
+      setMedicineLabel(parsedLabel);
+      setExtractedText(parsedText);
+      if (parsedText) {
         toast.success('Text extracted successfully!');
       } else {
         toast.warning('No text found in the image.');
@@ -150,6 +171,7 @@ export function CameraScanner() {
 
   const resetScanner = () => {
     setCapturedImage(null);
+    setMedicineLabel('');
     setExtractedText('');
     startCamera();
   };
@@ -162,6 +184,61 @@ export function CameraScanner() {
       setTimeout(() => setCopied(false), 2000);
     });
   };
+
+  const copyLabelToClipboard = () => {
+    if (!medicineLabel) return;
+    navigator.clipboard.writeText(medicineLabel).then(() => {
+      setCopiedLabel(true);
+      toast.success('Medicine label copied!');
+      setTimeout(() => setCopiedLabel(false), 2000);
+    });
+  };
+
+  const pasteImageFromClipboard = useCallback(async () => {
+    try {
+      if (!navigator.clipboard?.read) {
+        toast.error('Clipboard image paste is not supported in this browser.');
+        return;
+      }
+
+      const clipboardItems = await navigator.clipboard.read();
+      for (const clipboardItem of clipboardItems) {
+        const imageType = clipboardItem.types.find((type) => type.startsWith('image/'));
+        if (!imageType) continue;
+
+        const blob = await clipboardItem.getType(imageType);
+        importImageFile(new File([blob], 'pasted-image.png', { type: blob.type }));
+        toast.success('Image pasted from clipboard.');
+        return;
+      }
+
+      toast.error('No image found in clipboard.');
+    } catch (error) {
+      console.error('Clipboard paste error:', error);
+      toast.error('Clipboard access failed. Try Ctrl+V inside the page or use upload.');
+    }
+  }, [importImageFile]);
+
+  useEffect(() => {
+    const handlePaste = (event: ClipboardEvent) => {
+      const items = event.clipboardData?.items;
+      if (!items) return;
+
+      for (const item of Array.from(items)) {
+        if (!item.type.startsWith('image/')) continue;
+        const file = item.getAsFile();
+        if (!file) continue;
+
+        event.preventDefault();
+        importImageFile(file);
+        toast.success('Image pasted from clipboard.');
+        return;
+      }
+    };
+
+    window.addEventListener('paste', handlePaste);
+    return () => window.removeEventListener('paste', handlePaste);
+  }, [importImageFile]);
 
   const statusMessage = 'Reading text from captured image';
   const showStatusPill = isExtracting;
@@ -292,12 +369,46 @@ export function CameraScanner() {
                 <Upload className="mr-2 h-4 w-4" />
                 Upload Image Manually
               </Button>
+              <Button
+                onClick={pasteImageFromClipboard}
+                disabled={isExtracting}
+                className="h-12 rounded-[1.1rem] border border-cyan-300/20 bg-black/20 text-cyan-50 hover:bg-black/35"
+              >
+                <ClipboardPaste className="mr-2 h-4 w-4" />
+                Paste Image
+              </Button>
             </div>
           </div>
         </div>
 
         <Card className="mt-5 border-white/12 bg-white/8 text-white backdrop-blur-xl">
           <CardContent className="space-y-4 p-4">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-xs uppercase tracking-[0.3em] text-cyan-200/55">Medicine Label</p>
+                <h3 className="mt-1 text-lg font-semibold text-white">Detected Name</h3>
+              </div>
+              <Button
+                onClick={copyLabelToClipboard}
+                disabled={!medicineLabel || isExtracting}
+                variant={copiedLabel ? 'default' : 'outline'}
+                className={
+                  copiedLabel
+                    ? 'bg-emerald-500 text-white hover:bg-emerald-400'
+                    : 'border-white/15 bg-white/6 text-white hover:bg-white/12'
+                }
+              >
+                {copiedLabel ? <Check className="mr-2 h-4 w-4" /> : <Copy className="mr-2 h-4 w-4" />}
+                {copiedLabel ? 'Copied' : 'Copy'}
+              </Button>
+            </div>
+
+            <div className="rounded-2xl border border-white/10 bg-black/25 px-4 py-4">
+              <p className="text-base font-semibold text-white">
+                {medicineLabel || 'Scan a medicine box or label to detect the medicine name here.'}
+              </p>
+            </div>
+
             <div className="flex items-center justify-between gap-3">
               <div>
                 <p className="text-xs uppercase tracking-[0.3em] text-cyan-200/55">Extracted Content</p>
@@ -322,7 +433,7 @@ export function CameraScanner() {
               <Textarea
                 value={extractedText}
                 onChange={(e) => setExtractedText(e.target.value)}
-                placeholder={isExtracting ? 'Extracting text...' : 'Imported text will appear here. You can edit it and copy-paste it anywhere.'}
+                placeholder={isExtracting ? 'Extracting text...' : 'Imported text will appear here. You can edit it, copy it, or paste an image into the app with Ctrl+V.'}
                 className="min-h-[180px] resize-none border-white/10 bg-black/25 px-4 py-4 text-[15px] leading-6 text-white placeholder:text-white/35"
                 disabled={isExtracting}
               />
