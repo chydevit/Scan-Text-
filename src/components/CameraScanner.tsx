@@ -224,12 +224,41 @@ export function CameraScanner() {
       if (!navigator.mediaDevices?.getUserMedia) {
         throw new Error('Camera API unavailable.');
       }
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-      if (videoRef.current) videoRef.current.srcObject = stream;
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
+          },
+          audio: false,
+        });
+      } catch {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: true,
+          audio: false,
+        });
+      }
+
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        await videoRef.current.play().catch(() => undefined);
+      }
       streamRef.current = stream;
       setIsCameraActive(true);
-    } catch {
-      setCameraError('Camera unavailable. Use upload or paste instead.');
+    } catch (error) {
+      const message =
+        error instanceof DOMException
+          ? error.name === 'NotAllowedError'
+            ? 'Camera permission was denied. Allow access in the browser and try again.'
+            : error.name === 'NotFoundError'
+              ? 'No camera device was found on this device.'
+              : error.name === 'NotReadableError'
+                ? 'The camera is already in use by another app.'
+                : 'Camera unavailable. Use upload or paste instead.'
+          : 'Camera unavailable. Use upload or paste instead.';
+      setCameraError(message);
       setIsCameraActive(false);
     } finally {
       startingCameraRef.current = false;
@@ -378,7 +407,7 @@ export function CameraScanner() {
                 {capturedImage ? (
                   <img src={capturedImage} alt="Captured preview" className="h-full w-full object-cover" />
                 ) : isCameraActive ? (
-                  <video ref={videoRef} autoPlay playsInline className="h-full w-full object-cover" />
+                  <video ref={videoRef} autoPlay muted playsInline className="h-full w-full object-cover" />
                 ) : (
                   <div className="flex min-h-[560px] flex-col items-center justify-center bg-[radial-gradient(circle_at_top,_rgba(251,191,36,0.12),transparent_28%),linear-gradient(180deg,#111827_0%,#0f172a_100%)] px-8 text-center">
                     <div className="mb-5 rounded-full border border-white/10 bg-white/8 p-5"><Camera className="h-11 w-11 text-amber-200" /></div>
