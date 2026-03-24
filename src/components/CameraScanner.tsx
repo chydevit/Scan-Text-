@@ -6,7 +6,6 @@ import {
   ArrowLeft,
   Camera,
   Check,
-  CheckCircle2,
   Copy,
   ImagePlus,
   Loader2,
@@ -21,47 +20,6 @@ import { GoogleGenAI } from '@google/genai';
 const env = import.meta.env as ImportMeta['env'] & Record<string, string | undefined>;
 const GEMINI_API_KEY = env.VITE_GEMINI_API_KEY ?? env.GEMINI_API_KEY;
 let hasAutoStartedCamera = false;
-
-function getDetectedMedicineNames(text: string) {
-  const cleanedLines = text
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => line.replace(/^[\-\u2022*\d.)\s]+/, ''))
-    .map((line) => line.replace(/\s{2,}/g, ' '))
-    .filter((line) => /[a-zA-Z]/.test(line))
-    .filter((line) => !/^(rx|sig|take|qty|date|name|patient|doctor|address|phone)$/i.test(line));
-
-  const names: string[] = [];
-  const addName = (value: string) => {
-    const trimmed = value.trim();
-    if (!trimmed || trimmed.length < 3) return;
-    if (/contains|film-coated|tablets|tablet|capsules?|caffeine|paracetamol|\d+\s*(mg|ml)|pain relief|gentle on the stomach/i.test(trimmed)) {
-      return;
-    }
-    if (!names.some((name) => name.toLowerCase() === trimmed.toLowerCase())) {
-      names.push(trimmed);
-    }
-  };
-
-  for (let i = 0; i < cleanedLines.length; i += 1) {
-    const currentLine = cleanedLines[i];
-    const nextLine = cleanedLines[i + 1];
-    const currentLooksLikeBrand = /^[A-Za-z][A-Za-z0-9-]{2,}$/.test(currentLine);
-    const nextLooksLikeVariant = !!nextLine && /^[A-Za-z][A-Za-z0-9-]{2,}$/.test(nextLine);
-
-    if (currentLooksLikeBrand && nextLooksLikeVariant) {
-      addName(`${currentLine} ${nextLine}`);
-    }
-
-    const match = currentLine.match(/^([A-Za-z][A-Za-z0-9-/]*(?:\s+[A-Za-z][A-Za-z0-9-/]*){0,4})/);
-    if (match) {
-      addName(match[1]);
-    }
-  }
-
-  return names.slice(0, 8);
-}
 
 export function CameraScanner() {
   const [isCameraActive, setIsCameraActive] = useState(false);
@@ -207,7 +165,6 @@ export function CameraScanner() {
 
   const statusMessage = 'Reading text from captured image';
   const showStatusPill = isExtracting;
-  const detectedMedicineNames = getDetectedMedicineNames(extractedText);
 
   return (
     <div className="relative w-full overflow-hidden rounded-[2rem] border border-white/10 bg-[radial-gradient(circle_at_top,_rgba(41,167,255,0.28),_rgba(7,19,29,0.96)_38%,_rgba(1,7,13,1)_100%)] shadow-[0_30px_80px_rgba(0,0,0,0.55)]">
@@ -341,30 +298,9 @@ export function CameraScanner() {
 
         <Card className="mt-5 border-white/12 bg-white/8 text-white backdrop-blur-xl">
           <CardContent className="space-y-4 p-4">
-            <div>
-              <p className="text-xs uppercase tracking-[0.3em] text-cyan-200/55">Scanned Medicines</p>
-              <div className="mt-3 space-y-2">
-                {detectedMedicineNames.length > 0 ? (
-                  detectedMedicineNames.map((medicineName) => (
-                    <div
-                      key={medicineName}
-                      className="flex items-center gap-3 rounded-2xl border border-emerald-400/20 bg-emerald-400/10 px-4 py-3"
-                    >
-                      <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-300" />
-                      <span className="text-sm font-medium text-white">{medicineName}</span>
-                    </div>
-                  ))
-                ) : (
-                  <div className="rounded-2xl border border-dashed border-white/10 bg-black/20 px-4 py-3 text-sm text-white/55">
-                    Scan a medicine label or box to show detected medicine names here.
-                  </div>
-                )}
-              </div>
-            </div>
-
             <div className="flex items-center justify-between gap-3">
               <div>
-                <p className="text-xs uppercase tracking-[0.3em] text-cyan-200/55">Detected Content</p>
+                <p className="text-xs uppercase tracking-[0.3em] text-cyan-200/55">Extracted Content</p>
                 <h3 className="mt-1 text-lg font-semibold text-white">Extracted Text</h3>
               </div>
               <Button
@@ -386,7 +322,7 @@ export function CameraScanner() {
               <Textarea
                 value={extractedText}
                 onChange={(e) => setExtractedText(e.target.value)}
-                placeholder={isExtracting ? 'Extracting text...' : 'Captured text will appear here. You can edit it before copying.'}
+                placeholder={isExtracting ? 'Extracting text...' : 'Imported text will appear here. You can edit it and copy-paste it anywhere.'}
                 className="min-h-[180px] resize-none border-white/10 bg-black/25 px-4 py-4 text-[15px] leading-6 text-white placeholder:text-white/35"
                 disabled={isExtracting}
               />
