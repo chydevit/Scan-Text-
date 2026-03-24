@@ -1,0 +1,7 @@
+{
+  "name": "Camera Text Scanner",
+  "description": "Scan text from your camera or images and copy it to your clipboard.",
+  "requestFramePermissions": [
+    "camera"
+  ]
+}
