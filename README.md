@@ -2,11 +2,18 @@
 <img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
 </div>
 
-# Scan-Text-
+# Scan Text Scanner
 
-This contains everything you need to run your app locally.
+A refreshed React + Vite medicine text scanner with a larger responsive UI and a fuller OCR workflow.
 
-View your app in AI Studio: https://ai.studio/apps/52be8775-431c-4b63-8baa-193c9006aa78
+## Features
+
+- Live camera capture for medicine boxes and labels
+- Image upload, drag-and-drop import, and clipboard image paste
+- Gemini OCR extraction for medicine name and visible package text
+- Extra detected fields for strength, form, usage notes, and warnings
+- Editable result area with copy and export to TXT or JSON
+- Local scan history saved in the browser
 
 ## Run Locally
 
@@ -14,6 +21,6 @@ View your app in AI Studio: https://ai.studio/apps/52be8775-431c-4b63-8baa-193c9
 
 1. Install dependencies:
    `npm install`
-2. Set `VITE_GEMINI_API_KEY` in `.env.local` to your Gemini API key
-3. Run the app:
+2. Set `VITE_GEMINI_API_KEY` in `.env.local`
+3. Start development:
    `npm run dev`
